@@ -68,10 +68,9 @@ UPDATE_PACKAGE "vantage" "anothaDev/luci-theme-vantage" "main"
 #UPDATE_PACKAGE "passwall2" "Openwrt-Passwall/openwrt-passwall2" "main" "pkg"
 
 # 磁盘管理器
-# UPDATE_PACKAGE "diskmanager" "4IceG/luci-app-mini-diskmanager" "main"
 # UPDATE_PACKAGE "easytier" "EasyTier/luci-app-easytier" "main"
 # UPDATE_PACKAGE "qmodem" "FUjr/QModem" "main"
-# UPDATE_PACKAGE "viking" "VIKINGYFY/packages" "main" "" "axonhub gecoosac miniupnpd sing-box luci-app-homeproxy luci-app-timewol luci-app-upnp luci-app-wolplus luci-app-wolultra"
+# UPDATE_PACKAGE "viking" "VIKINGYFY/packages" "main" "" "axonhub diskmanager gecoosac miniupnpd sing-box luci-app-homeproxy luci-app-timewol luci-app-upnp luci-app-wolplus luci-app-wolultra"
 
 #UPDATE_PACKAGE "diskman" "sbwml/luci-app-diskman" "main"
 #UPDATE_PACKAGE "mosdns" "sbwml/luci-app-mosdns" "v5" "" "v2dat"
@@ -82,7 +81,6 @@ UPDATE_PACKAGE "quickfile" "sbwml/luci-app-quickfile" "main"
 #UPDATE_PACKAGE "ddns-go" "sirpdboy/luci-app-ddns-go" "main"
 #UPDATE_PACKAGE "netspeedtest" "sirpdboy/netspeedtest" "main" "" "homebox ookla-speedtest"
 #UPDATE_PACKAGE "netwizard" "sirpdboy/luci-app-netwizard" "main" # 网络设置向导
-#UPDATE_PACKAGE "partexp" "sirpdboy/luci-app-partexp" "main"
 #UPDATE_PACKAGE "timecontrol" "sirpdboy/luci-app-timecontrol" "main"
 
 #UPDATE_PACKAGE "natmapt" "muink/openwrt-natmapt" "master"
@@ -133,6 +131,30 @@ UPDATE_PACKAGE "luci-app-daede" "kenzok8/openwrt-daede" "main" "" "dae daed luci
 bash "$GITHUB_WORKSPACE/.github/scripts/prepare-honk.sh"
 
 #################### ----- 自定义 end ---------- ####################
+
+# Migrate both imported packages and the real feed directories behind package/feeds.
+MIGRATE_RUST_PACKAGE_HELPERS() {
+	local makefile
+	while IFS= read -r -d '' makefile; do
+		if grep -Fq 'feeds/packages/lang/rust/rust-package.mk' "$makefile"; then
+			# Dynamic Rust binaries also need the target libstd package.
+			sed -i "s/\$(RUST_ARCH_DEPENDS)/\$(RUST_PKG_DEPENDS)/g" "$makefile"
+			# In-tree sources with a lockfile but no vendor tree need registry access.
+			if [[ -f ${makefile%/*}/src/Cargo.lock && ! -d ${makefile%/*}/src/vendor ]] && ! grep -q '^CARGO_PKG_ARGS' "$makefile"; then
+				sed -i '/^include .*rust-package\.mk$/a CARGO_PKG_ARGS:=--locked' "$makefile"
+			fi
+		fi
+		sed -i \
+			-e "s|\$(TOPDIR)/feeds/packages/lang/rust/rust-package.mk|\$(TOPDIR)/include/rust-package.mk|g" \
+			-e "s|\$(TOPDIR)/feeds/packages/lang/rust/rust-host-build.mk|\$(TOPDIR)/include/rust-host-build.mk|g" \
+			-e "s|\$(TOPDIR)/feeds/packages/lang/rust/rust-values.mk|\$(TOPDIR)/include/rust-values.mk|g" \
+			-e '/^PKG_BUILD_DEPENDS:=rust\/host$/d' \
+			-e 's|^PKG_BUILD_DEPENDS:=rust/host[[:blank:]]\+|PKG_BUILD_DEPENDS:=|' \
+			"$makefile"
+	done < <(find ./package ./feeds -type f -name Makefile -exec grep -lZF \
+		-e 'feeds/packages/lang/rust/' -e 'PKG_BUILD_DEPENDS:=rust/host' {} +)
+}
+MIGRATE_RUST_PACKAGE_HELPERS
 
 #更新软件包版本
 UPDATE_VERSION() {
