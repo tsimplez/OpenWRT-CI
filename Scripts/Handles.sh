@@ -35,6 +35,18 @@ if [ ! -f "$LUCKY_CONFIG" ]; then
 	exit 1
 fi
 
+# Lucky core是单独下载到/usr/bin/Lucky的，不属于APK
+# 将其保存在sysupgrade备份中，这样保留设置的升级就不会重新下载它
+mkdir -p ./files/etc/uci-defaults
+cat > ./files/etc/uci-defaults/99-sysupgrade-lucky <<'EOF'
+#!/bin/sh
+CONF=/etc/sysupgrade.conf
+grep -qxF '/usr/bin/lucky' "$CONF" 2>/dev/null ||
+	printf '%s\n' '/usr/bin/lucky' >> "$CONF"
+exit 0
+EOF
+chmod 0755 ./files/etc/uci-defaults/99-sysupgrade-lucky
+
 sed -i \
 	-e "s/option mirror        'github'/option mirror        'r66666'/" \
 	-e "s/option release_type  'stable'/option release_type  'beta'/" \
