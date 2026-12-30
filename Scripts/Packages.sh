@@ -132,7 +132,7 @@ bash "$GITHUB_WORKSPACE/.github/scripts/prepare-honk.sh"
 
 #################### ----- 自定义 end ---------- ####################
 
-# Migrate both imported packages and the real feed directories behind package/feeds.
+# 迁移导入的包和包/提要后面的真实提要目录
 MIGRATE_RUST_PACKAGE_HELPERS() {
 	local makefile
 	while IFS= read -r -d '' makefile; do
@@ -141,6 +141,11 @@ MIGRATE_RUST_PACKAGE_HELPERS() {
 			sed -i "s/\$(RUST_ARCH_DEPENDS)/\$(RUST_PKG_DEPENDS)/g" "$makefile"
 			# In-tree sources with a lockfile but no vendor tree need registry access.
 			if [[ -f ${makefile%/*}/src/Cargo.lock && ! -d ${makefile%/*}/src/vendor ]] && ! grep -q '^CARGO_PKG_ARGS' "$makefile"; then
+				sed -i '/^include .*rust-package\.mk$/a CARGO_PKG_ARGS:=--locked' "$makefile"
+			fi
+			# quickfile's source tarball ships Cargo.lock without a vendor tree,
+			# so let Cargo resolve the locked crates from the registry.
+			if grep -Fq 'PKG_SOURCE:=quickfile-src-' "$makefile" && ! grep -q '^CARGO_PKG_ARGS' "$makefile"; then
 				sed -i '/^include .*rust-package\.mk$/a CARGO_PKG_ARGS:=--locked' "$makefile"
 			fi
 		fi

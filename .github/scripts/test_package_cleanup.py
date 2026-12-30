@@ -47,6 +47,18 @@ printf 'completed\\n'
             capture_output=True, text=True, encoding="utf-8", timeout=30,
         )
 
+    def migrate_rust(self):
+        source = (PROJECT_DIR / "Scripts/Packages.sh").read_text(encoding="utf-8")
+        start = source.index("# Migrate both imported packages")
+        end = source.index("#更新软件包版本", start)
+        (self.root / "migrate.sh").write_text(
+            source[start:end], encoding="utf-8", newline="\n"
+        )
+        return subprocess.run(
+            [BASH, "./migrate.sh"], cwd=self.root,
+            capture_output=True, text=True, encoding="utf-8", timeout=30,
+        )
+
     def test_dae_replacement_keeps_unrelated_dependencies(self):
         replaced = (
             "feeds/packages/net/dae", "feeds/packages/net/daed",
@@ -91,6 +103,33 @@ printf 'completed\\n'
         self.assertEqual(result.returncode, 0, result.stderr)
         for path in replaced:
             self.assertFalse((self.root / path).exists(), path)
+
+    def test_quickfile_tarball_allows_registry_access_and_keeps_lock(self):
+        makefile = self.root / "package/luci-app-quickfile/quickfile/Makefile"
+        makefile.parent.mkdir(parents=True, exist_ok=True)
+        makefile.write_text("""include $(TOPDIR)/rules.mk
+PKG_NAME:=quickfile
+PKG_VERSION:=2.0.9
+PKG_SOURCE:=quickfile-src-$(PKG_VERSION).tar.xz
+PKG_BUILD_DEPENDS:=rust/host
+include $(INCLUDE_DIR)/package.mk
+include $(TOPDIR)/feeds/packages/lang/rust/rust-package.mk
+
+define Package/quickfile
+	DEPENDS:=$(RUST_ARCH_DEPENDS) +liblzma
+endef
+
+$(eval $(call RustBinPackage,quickfile))
+$(eval $(call BuildPackage,quickfile))
+""", encoding="utf-8", newline="\n")
+        result = self.migrate_rust()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        migrated = makefile.read_text(encoding="utf-8")
+        self.assertIn("include $(TOPDIR)/include/rust-package.mk", migrated)
+        self.assertIn("DEPENDS:=$(RUST_PKG_DEPENDS) +liblzma", migrated)
+        self.assertIn("CARGO_PKG_ARGS:=--locked", migrated)
+        self.assertNotIn("PKG_BUILD_DEPENDS:=rust/host", migrated)
+        self.assertNotIn("--offline", migrated)
 
     def test_clone_failure_stops_the_script_and_reports_the_command(self):
         result = self.update("quickfile", "sbwml/luci-app-quickfile", "main", git_exit=17)
