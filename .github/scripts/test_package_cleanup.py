@@ -49,8 +49,8 @@ printf 'completed\\n'
 
     def migrate_rust(self):
         source = (PROJECT_DIR / "Scripts/Packages.sh").read_text(encoding="utf-8")
-        start = source.index("# Migrate both imported packages")
-        end = source.index("#更新软件包版本", start)
+        start = source.index("MIGRATE_RUST_PACKAGE_HELPERS()")
+        end = source.index("UPDATE_VERSION()", start)
         (self.root / "migrate.sh").write_text(
             source[start:end], encoding="utf-8", newline="\n"
         )

@@ -21,7 +21,7 @@ git -C "$TEMP_DIR" fetch --depth=1 origin HEAD
 git -C "$TEMP_DIR" checkout -q --detach FETCH_HEAD
 FEED_COMMIT=$(git -C "$TEMP_DIR" rev-parse HEAD)
 
-for name in honk luci-app-honk luci-lib-daeuniverse; do
+for name in honk honk-geodata luci-app-honk luci-lib-daeuniverse; do
 	# Remove only exact-name feed recipes; substring matching would also remove daed.
 	find ./feeds/packages/ ./feeds/luci/ -mindepth 1 -maxdepth 3 -type d -name "$name" \
 		-prune -exec rm -rf {} +
